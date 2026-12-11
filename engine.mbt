@@ -104,3 +104,29 @@ pub fn preview(file : SourceFile, ruleset : RuleSet) -> String {
     empty_diff_text()
   }
 }
+
+/// 判断规则包对文件是否幂等：重复执行不应产生新的变化。
+pub fn is_idempotent(file : SourceFile, ruleset : RuleSet) -> Bool {
+  let first = run_codemod(file, ruleset)
+  let second_file = SourceFile::new(file.path, first.rewritten)
+  let second = run_codemod(second_file, ruleset)
+  first.rewritten == second.rewritten
+}
+
+/// 生成幂等性检查报告。
+pub fn idempotency_report(file : SourceFile, ruleset : RuleSet) -> String {
+  let stable = is_idempotent(file, ruleset)
+  let status = if stable { "stable" } else { "unstable" }
+  "Idempotency: " + status + "\nRuleset: " + ruleset.name + "\nFile: " + file.path
+}
+
+/// 批量幂等性检查：返回不稳定的文件数量。
+pub fn count_unstable_files(files : Array[SourceFile], ruleset : RuleSet) -> Int {
+  let mut count = 0
+  for file in files {
+    if !is_idempotent(file, ruleset) {
+      count += 1
+    }
+  }
+  count
+}
