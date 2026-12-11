@@ -105,3 +105,39 @@ pub fn list_rules_text() -> String {
   }
   text
 }
+
+/// 生成规则包详情文本。
+pub fn ruleset_detail_text(name : String) -> String {
+  match find_builtin_ruleset(name) {
+    Some(set) => {
+      let mut text = "Ruleset: " + set.name + " v" + set.version + "\n"
+      for rule in set.rules {
+        text = text + "- " + rule.summary() + "\n"
+      }
+      text
+    }
+    None => "Unknown ruleset: " + name
+  }
+}
+
+/// 按配置执行批量预览，串联配置筛选与规则执行。
+pub fn execute_config_preview(config : CodemodConfig, files : Array[SourceFile]) -> String {
+  match find_builtin_ruleset(config.ruleset) {
+    Some(set) => {
+      let selected : Array[SourceFile] = []
+      for file in files {
+        if config.accepts(file.path) {
+          selected.push(file)
+        }
+      }
+      let results = run_codemod_many(selected, set)
+      render_batch_report(results)
+    }
+    None => "Unknown ruleset: " + config.ruleset
+  }
+}
+
+/// 生成命令执行摘要。
+pub fn request_summary(req : CliRequest) -> String {
+  "command=" + req.command.to_text() + " ruleset=" + req.ruleset + " path=" + req.path
+}

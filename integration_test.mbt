@@ -227,3 +227,50 @@ test "冲突：无冲突规则包" {
   assert_eq(@mb-codemod-kit.detect_conflicts(set).length(), 0)
   assert_eq(@mb-codemod-kit.render_conflicts([]), "No rule conflicts.")
 }
+
+test "引擎：幂等性检查" {
+  let set = @mb-codemod-kit.api_rename_ruleset()
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "let x = old_api(1)")
+  assert_eq(@mb-codemod-kit.is_idempotent(file, set), true)
+  let report = @mb-codemod-kit.idempotency_report(file, set)
+  assert_eq(report.contains("stable"), true)
+  assert_eq(report.contains("api-rename"), true)
+}
+
+test "引擎：批量幂等性统计" {
+  let set = @mb-codemod-kit.api_rename_ruleset()
+  let files = [
+    @mb-codemod-kit.SourceFile::new("a.mbt", "old_api(1)"),
+    @mb-codemod-kit.SourceFile::new("b.mbt", "no change"),
+  ]
+  assert_eq(@mb-codemod-kit.count_unstable_files(files, set), 0)
+}
+
+test "CLI：规则包详情" {
+  let text = @mb-codemod-kit.ruleset_detail_text("api-rename")
+  assert_eq(text.contains("Ruleset: api-rename"), true)
+  let unknown = @mb-codemod-kit.ruleset_detail_text("missing")
+  assert_eq(unknown.contains("Unknown ruleset"), true)
+}
+
+test "CLI：配置驱动批量预览" {
+  let config = @mb-codemod-kit.CodemodConfig::default()
+  let files = [
+    @mb-codemod-kit.SourceFile::new("src/a.mbt", "old_api(1)"),
+    @mb-codemod-kit.SourceFile::new("_build/b.mbt", "old_api(2)"),
+  ]
+  let report = @mb-codemod-kit.execute_config_preview(config, files)
+  assert_eq(report.contains("Codemod batch report"), true)
+  assert_eq(report.contains("Files: 1"), true)
+}
+
+test "CLI：请求摘要" {
+  let req = @mb-codemod-kit.CliRequest::new(
+    @mb-codemod-kit.CliCommand::preview(),
+    "api-rename",
+    "src/main.mbt",
+  )
+  let text = @mb-codemod-kit.request_summary(req)
+  assert_eq(text.contains("command=preview"), true)
+  assert_eq(text.contains("ruleset=api-rename"), true)
+}
