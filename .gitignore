@@ -1,0 +1,7 @@
+﻿target/
+_build/
+.mooncakes/
+*.mi
+*.obj
+*.mbti
+pkg.generated.mbti
