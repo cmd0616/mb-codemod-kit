@@ -1,0 +1,145 @@
+// mb-codemod-kit 单元测试。
+
+test "规则模型：创建字面量规则" {
+  let r = @mb-codemod-kit.Rule::literal("rename", "old", "new")
+  assert_eq(r.name, "rename")
+  assert_eq(r.pattern, "old")
+  assert_eq(r.replacement, "new")
+  assert_eq(r.kind == @mb-codemod-kit.RuleKind::literal(), true)
+  assert_eq(r.enabled, true)
+}
+
+test "规则模型：创建整词规则" {
+  let r = @mb-codemod-kit.Rule::word("api", "foo", "bar")
+  assert_eq(r.kind == @mb-codemod-kit.RuleKind::word(), true)
+  assert_eq(r.priority, 100)
+}
+
+test "规则模型：优先级与禁用" {
+  let r = @mb-codemod-kit.Rule::literal("x", "a", "b").with_priority(5)
+  assert_eq(r.priority, 5)
+  let d = r.disabled()
+  assert_eq(d.enabled, false)
+  let e = d.enabled()
+  assert_eq(e.enabled, true)
+}
+
+test "规则模型：空模式检测" {
+  let r = @mb-codemod-kit.Rule::literal("empty", "", "x")
+  assert_eq(r.has_empty_pattern(), true)
+  assert_eq(r.has_empty_replacement(), false)
+}
+
+test "规则包：添加与查找" {
+  let set = @mb-codemod-kit.RuleSet::new("test", "1.0")
+  set.add(@mb-codemod-kit.Rule::literal("r1", "a", "b"))
+  assert_eq(set.len(), 1)
+  match set.find("r1") {
+    Some(r) => assert_eq(r.name, "r1")
+    None => assert_eq(1, 0)
+  }
+}
+
+test "规则包：启用过滤" {
+  let set = @mb-codemod-kit.RuleSet::new("test", "1.0")
+  set.add(@mb-codemod-kit.Rule::literal("on", "a", "b"))
+  set.add(@mb-codemod-kit.Rule::literal("off", "c", "d").disabled())
+  let enabled = set.enabled_rules()
+  assert_eq(enabled.length(), 1)
+  assert_eq(enabled[0].name, "on")
+}
+
+test "规则校验：重复名称" {
+  let set = @mb-codemod-kit.RuleSet::new("dup", "1.0")
+  set.add(@mb-codemod-kit.Rule::literal("r", "a", "b"))
+  set.add(@mb-codemod-kit.Rule::literal("r", "c", "d"))
+  let issues = @mb-codemod-kit.validate_ruleset(set)
+  assert_eq(issues.length() > 0, true)
+}
+
+test "源码模型：行列计算" {
+  let loc = @mb-codemod-kit.line_column("abc\ndef", 5)
+  assert_eq(loc.0, 2)
+  assert_eq(loc.1, 2)
+}
+
+test "源码模型：切片" {
+  assert_eq(@mb-codemod-kit.slice_string("hello world", 0, 5), "hello")
+  assert_eq(@mb-codemod-kit.slice_string("hello", 10, 20), "")
+}
+
+test "源码模型：替换范围" {
+  assert_eq(@mb-codemod-kit.replace_range("abc def", 4, 7, "xyz"), "abc xyz")
+}
+
+test "匹配器：字面量命中" {
+  let hits = @mb-codemod-kit.find_literal_hits("old old new", "old")
+  assert_eq(hits.length(), 2)
+  assert_eq(hits[0].line, 1)
+  assert_eq(hits[0].column, 1)
+}
+
+test "匹配器：整词边界" {
+  let hits = @mb-codemod-kit.find_word_hits("foo foobar foo", "foo")
+  assert_eq(hits.length(), 2)
+}
+
+test "改写：字面量替换" {
+  assert_eq(@mb-codemod-kit.replace_literal("a.b.c", "b", "x"), "a.x.c")
+}
+
+test "改写：整词替换" {
+  assert_eq(@mb-codemod-kit.replace_word("foo foobar", "foo", "bar"), "bar foobar")
+}
+
+test "改写：规则排序" {
+  let a = @mb-codemod-kit.Rule::literal("a", "a", "b").with_priority(50)
+  let b = @mb-codemod-kit.Rule::literal("b", "c", "d").with_priority(10)
+  let rules = @mb-codemod-kit.sort_rules([a, b])
+  assert_eq(rules[0].name, "b")
+}
+
+test "内置规则包：API 改名" {
+  let set = @mb-codemod-kit.api_rename_ruleset()
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "let x = old_api(1)")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.changed(), true)
+  assert_eq(result.rewritten.contains("new_api"), true)
+}
+
+test "内置规则包：模块路径迁移" {
+  let set = @mb-codemod-kit.module_path_ruleset()
+  assert_eq(@mb-codemod-kit.rewrite_with_rules("@mylib.v1.parse", set.rules), "@mylib.parse")
+}
+
+test "引擎：无变化" {
+  let set = @mb-codemod-kit.RuleSet::new("noop", "1.0")
+  let file = @mb-codemod-kit.SourceFile::new("a.mbt", "let x = 1")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.changed(), false)
+}
+
+test "引擎：批量报告" {
+  let set = @mb-codemod-kit.api_rename_ruleset()
+  let files = [@mb-codemod-kit.SourceFile::new("a.mbt", "old_api(1)"), @mb-codemod-kit.SourceFile::new("b.mbt", "let x = 1")]
+  let results = @mb-codemod-kit.run_codemod_many(files, set)
+  assert_eq(@mb-codemod-kit.changed_file_count(results), 1)
+  assert_eq(@mb-codemod-kit.render_batch_report(results).contains("Changed: 1"), true)
+}
+
+test "CLI：解析 preview" {
+  let req = @mb-codemod-kit.parse_cli(["preview", "--ruleset", "api-rename", "--path", "src"])
+  match req {
+    Some(r) => {
+      assert_eq(r.command == @mb-codemod-kit.CliCommand::preview(), true)
+      assert_eq(r.ruleset, "api-rename")
+      assert_eq(r.path, "src")
+    }
+    None => assert_eq(1, 0)
+  }
+}
+
+test "CLI：帮助与规则列表" {
+  assert_eq(@mb-codemod-kit.help_text().contains("Usage"), true)
+  assert_eq(@mb-codemod-kit.list_rules_text().contains("api-rename"), true)
+}
