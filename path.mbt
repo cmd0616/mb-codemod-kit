@@ -3,7 +3,7 @@
 
 /// 将 Windows 风格反斜杠转换为正斜杠。
 pub fn normalize_path(path : String) -> String {
-  replace_literal(path, "\\", "/")
+  replace_literal_raw(path, "\\", "/")
 }
 
 /// 去掉路径开头的多余斜杠。

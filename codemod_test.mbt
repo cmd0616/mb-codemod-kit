@@ -188,6 +188,34 @@ test "缺陷修复：字面量替换不改动块注释与字符串" {
   assert_eq(result.edits.length(), 1)
 }
 
+test "缺陷修复：多规则按优先级执行且位置映射回原文件" {
+  let set = @mb-codemod-kit.syntax_ruleset()
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "var x = 1; func f() = x")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.rewritten, "let mut x = 1; fn f() = x")
+  assert_eq(result.edits.length(), 2)
+  let var_edit = result.edits[0]
+  let func_edit = result.edits[1]
+  assert_eq(var_edit.line, 1)
+  assert_eq(var_edit.column, 1)
+  assert_eq(func_edit.line, 1)
+  assert_eq(func_edit.column, 12)
+}
+
+test "缺陷修复：含emoji的字面量替换不越界" {
+  let set = @mb-codemod-kit.RuleSet::new("emoji", "1.0")
+  set.add(@mb-codemod-kit.Rule::literal("old_emoji_to_new", "A😀B", "XY"))
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "let s = \"A😀B\"\nlet t = A😀B")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.rewritten.contains("\"A😀B\""), true)
+  assert_eq(result.rewritten.contains("let t = XY"), true)
+  assert_eq(result.edits.length(), 1)
+}
+
+test "缺陷修复：路径含撇号时规范化正常" {
+  assert_eq(@mb-codemod-kit.normalize_path("C:\\Users\\O'Reilly\\a.mbt"), "C:/Users/O'Reilly/a.mbt")
+}
+
 test "缺陷修复：逐处审阅可跳过指定命中" {
   let set = @mb-codemod-kit.RuleSet::new("rename", "1.0")
   set.add(@mb-codemod-kit.Rule::word("old_api", "old_api", "new_api"))

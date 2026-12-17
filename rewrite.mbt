@@ -15,32 +15,59 @@ pub fn replace_literal(text : String, pattern : String, replacement : String) ->
   result + slice_string(text, cursor, text.length())
 }
 
-/// 按被批准的位置替换字面量，用于逐处审阅。
-pub fn replace_literal_at(text : String, replacement : String, allowed : Array[MatchHit]) -> String {
+/// 按被批准的位置替换，跳过乱序与重叠命中，避免破坏原文。
+fn replace_at_safe(text : String, replacement : String, allowed : Array[MatchHit]) -> String {
   if allowed.length() == 0 {
     return text
   }
+  let sorted = sort_hits(allowed)
   let mut result = ""
   let mut cursor = 0
-  for hit in allowed {
+  for hit in sorted {
+    if hit.start < cursor || hit.end <= hit.start {
+      continue
+    }
     result = result + slice_string(text, cursor, hit.start) + replacement
     cursor = hit.end
   }
-  result + slice_string(text, cursor, text.length())
+  result + slice_string(text, cursor, char_length(text))
+}
+
+/// 按命中位置升序排序。
+fn sort_hits(hits : Array[MatchHit]) -> Array[MatchHit] {
+  let result : Array[MatchHit] = []
+  for hit in hits {
+    result.push(hit)
+  }
+  let n = result.length()
+  let mut i = 0
+  while i < n {
+    let mut min = i
+    let mut j = i + 1
+    while j < n {
+      if result[j].start < result[min].start {
+        min = j
+      }
+      j += 1
+    }
+    if min != i {
+      let tmp = result[i]
+      result[i] = result[min]
+      result[min] = tmp
+    }
+    i += 1
+  }
+  result
+}
+
+/// 按被批准的位置替换字面量，用于逐处审阅。
+pub fn replace_literal_at(text : String, replacement : String, allowed : Array[MatchHit]) -> String {
+  replace_at_safe(text, replacement, allowed)
 }
 
 /// 按被批准的位置替换整词，用于逐处审阅。
 pub fn replace_word_at(text : String, replacement : String, allowed : Array[MatchHit]) -> String {
-  if allowed.length() == 0 {
-    return text
-  }
-  let mut result = ""
-  let mut cursor = 0
-  for hit in allowed {
-    result = result + slice_string(text, cursor, hit.start) + replacement
-    cursor = hit.end
-  }
-  result + slice_string(text, cursor, text.length())
+  replace_at_safe(text, replacement, allowed)
 }
 
 /// 替换整词出现。

@@ -23,7 +23,8 @@ pub fn MatchHit::len(self : MatchHit) -> Int {
 /// 查找字面量模式的所有出现位置（仅代码区，跳过注释与字符串）。
 pub fn find_literal_hits(text : String, pattern : String) -> Array[MatchHit] {
   let hits : Array[MatchHit] = []
-  if pattern.length() == 0 {
+  let plen = char_length(pattern)
+  if plen == 0 {
     return hits
   }
   let mask = code_mask(text)
@@ -34,12 +35,12 @@ pub fn find_literal_hits(text : String, pattern : String) -> Array[MatchHit] {
     if found < 0 {
       done = true
     } else {
-      let end = found + pattern.length()
+      let end = found + plen
       if is_code_range(mask, found, end) {
         let loc = line_column(text, found)
         hits.push(MatchHit::new(found, end, loc.0, loc.1, pattern))
       }
-      pos = found + pattern.length()
+      pos = found + plen
     }
   }
   hits
@@ -72,6 +73,7 @@ pub fn find_word_hits(text : String, word : String) -> Array[MatchHit] {
   }
   let chars = text.to_array()
   let mask = code_mask(text)
+  let wlen = char_length(word)
   let mut pos = 0
   let mut done = false
   while !done {
@@ -79,13 +81,13 @@ pub fn find_word_hits(text : String, word : String) -> Array[MatchHit] {
     if found < 0 {
       done = true
     } else {
-      let end = found + word.length()
+      let end = found + wlen
       if is_code_range(mask, found, end) &&
          is_left_word_boundary(chars, found) && is_right_word_boundary(chars, end) {
         let loc = line_column(text, found)
         hits.push(MatchHit::new(found, end, loc.0, loc.1, word))
       }
-      pos = found + word.length()
+      pos = found + wlen
     }
   }
   hits

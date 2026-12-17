@@ -218,6 +218,7 @@ pub fn count_occurrences(text : String, pattern : String) -> Int {
   }
   let mut count = 0
   let mut pos = 0
+  let plen = char_length(pattern)
   let mut done = false
   while !done {
     let found = find_from(text, pattern, pos)
@@ -225,19 +226,47 @@ pub fn count_occurrences(text : String, pattern : String) -> Int {
       done = true
     } else {
       count += 1
-      pos = found + pattern.length()
+      pos = found + plen
     }
   }
   count
 }
 
+/// 字符数（Unicode 标量个数），与 String::length 的 UTF-16 码元数区分。
+/// 凡参与字符偏移计算都必须用本函数。
+pub fn char_length(text : String) -> Int {
+  text.to_array().length()
+}
+
+/// 纯文本字面量替换（不做代码区掩码），用于路径等非源码文本。
+pub fn replace_literal_raw(text : String, pattern : String, replacement : String) -> String {
+  let plen = char_length(pattern)
+  if plen == 0 {
+    return text
+  }
+  let mut result = ""
+  let mut cursor = 0
+  let mut done = false
+  while !done {
+    let found = find_from(text, pattern, cursor)
+    if found < 0 {
+      result = result + slice_string(text, cursor, char_length(text))
+      done = true
+    } else {
+      result = result + slice_string(text, cursor, found) + replacement
+      cursor = found + plen
+    }
+  }
+  result
+}
+
 /// 从指定位置查找子串。
 pub fn find_from(text : String, pattern : String, from : Int) -> Int {
-  if pattern.length() == 0 || from < 0 || from > text.length() {
-    return -1
-  }
   let chars = text.to_array()
   let pat = pattern.to_array()
+  if pat.length() == 0 || from < 0 || from > chars.length() {
+    return -1
+  }
   let mut i = from
   while i + pat.length() <= chars.length() {
     let mut ok = true

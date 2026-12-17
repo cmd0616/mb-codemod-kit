@@ -30,20 +30,6 @@ pub fn EngineResult::has_issues(self : EngineResult) -> Bool {
   self.issues.length() > 0
 }
 
-/// 对单条规则按命中记录编辑与差异；每条命中一条记录，位置为该命中改写前的真实位置。
-fn record_rule_hits(
-  result : EngineResult,
-  file : SourceFile,
-  rule : Rule,
-  hits : Array[MatchHit],
-) -> Unit {
-  for hit in hits {
-    let edit = SourceEdit::new(file.path, rule.name, hit.line, hit.column, rule.pattern, rule.replacement)
-    result.edits.push(edit)
-    result.diffs.push(diff_from_edit(edit))
-  }
-}
-
 /// 逐处审阅时，判断某条规则的某个命中是否被批准。
 /// 未提供审批函数时默认全部批准。
 fn hit_approved(approve : ((String, Int) -> Bool)?, rule_name : String, index : Int) -> Bool {
@@ -51,6 +37,38 @@ fn hit_approved(approve : ((String, Int) -> Bool)?, rule_name : String, index : 
     Some(f) => f(rule_name, index)
     None => true
   }
+}
+
+/// 把一批命中（升序、互不重叠）替换进文本，并返回坐标映射。
+/// 新映射[i] 表示新文本第 i 个字符对应原文本的字符偏移，用于把后续规则的位置映射回原文件。
+fn apply_hits_with_map(
+  text : String,
+  origin : Array[Int],
+  hits : Array[MatchHit],
+  replacement : String,
+) -> (String, Array[Int]) {
+  let chars = text.to_array()
+  let repl = replacement.to_array()
+  let out : Array[Char] = []
+  let omap : Array[Int] = []
+  let mut hi = 0
+  let mut cursor = 0
+  while cursor < chars.length() {
+    if hi < hits.length() && cursor == hits[hi].start {
+      let orig_at = origin[cursor]
+      for ch in repl {
+        out.push(ch)
+        omap.push(orig_at)
+      }
+      cursor = hits[hi].end
+      hi += 1
+    } else {
+      out.push(chars[cursor])
+      omap.push(origin[cursor])
+      cursor += 1
+    }
+  }
+  (String::from_array(out), omap)
 }
 
 /// 对单个文件执行规则包。
@@ -70,8 +88,14 @@ pub fn run_codemod_with_approval(
   for issue in issues {
     result.issues.push(issue)
   }
-  let rules = safe_rules(ruleset.enabled_rules())
+  let rules = sort_rules(safe_rules(ruleset.enabled_rules()))
   let mut current = file.content
+  let mut origin : Array[Int] = []
+  let mut oi = 0
+  while oi < char_length(current) {
+    origin.push(oi)
+    oi += 1
+  }
   for rule in rules {
     let hits = find_rule_hits(current, rule)
     let approved : Array[MatchHit] = []
@@ -83,15 +107,16 @@ pub fn run_codemod_with_approval(
       index += 1
     }
     if approved.length() > 0 {
-      let after = if rule.kind == Literal {
-        replace_literal_at(current, rule.replacement, approved)
-      } else {
-        replace_word_at(current, rule.replacement, approved)
+      // 位置映射回原文件坐标后再记录，确保预览行列与原始源码一致。
+      for hit in approved {
+        let (line, col) = line_column(file.content, origin[hit.start])
+        let edit = SourceEdit::new(file.path, rule.name, line, col, rule.pattern, rule.replacement)
+        result.edits.push(edit)
+        result.diffs.push(diff_from_edit(edit))
       }
-      if current != after {
-        record_rule_hits(result, file, rule, approved)
-        current = after
-      }
+      let (after, new_origin) = apply_hits_with_map(current, origin, approved, rule.replacement)
+      current = after
+      origin = new_origin
     }
   }
   result.rewritten = current
