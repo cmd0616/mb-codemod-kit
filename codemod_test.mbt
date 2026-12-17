@@ -143,3 +143,62 @@ test "CLI：帮助与规则列表" {
   assert_eq(@mb-codemod-kit.help_text().contains("Usage"), true)
   assert_eq(@mb-codemod-kit.list_rules_text().contains("api-rename"), true)
 }
+
+test "缺陷修复：预览报告记录每一处改写" {
+  let set = @mb-codemod-kit.RuleSet::new("rename", "1.0")
+  set.add(@mb-codemod-kit.Rule::word("old_api", "old_api", "new_api"))
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "old_api(1); old_api(2); old_api(3)")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.rewritten, "new_api(1); new_api(2); new_api(3)")
+  assert_eq(result.edits.length(), 3)
+  assert_eq(result.diffs.length(), 3)
+  assert_eq(result.change_count(), 3)
+  assert_eq(result.diffs[0].column, 1)
+  assert_eq(result.diffs[1].column, 13)
+  assert_eq(result.diffs[2].column, 25)
+}
+
+test "缺陷修复：整词替换不改动行注释" {
+  let set = @mb-codemod-kit.RuleSet::new("rename", "1.0")
+  set.add(@mb-codemod-kit.Rule::word("old_api", "old_api", "new_api"))
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "// old_api is old\nlet x = old_api(1)")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.rewritten.contains("// old_api is old"), true)
+  assert_eq(result.rewritten.contains("let x = new_api(1)"), true)
+  assert_eq(result.edits.length(), 1)
+}
+
+test "缺陷修复：整词替换不改动字符串字面量" {
+  let set = @mb-codemod-kit.RuleSet::new("rename", "1.0")
+  set.add(@mb-codemod-kit.Rule::word("old_api", "old_api", "new_api"))
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "let s = \"old_api\"\nlet y = old_api(2)")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.rewritten.contains("\"old_api\""), true)
+  assert_eq(result.rewritten.contains("let y = new_api(2)"), true)
+}
+
+test "缺陷修复：字面量替换不改动块注释与字符串" {
+  let set = @mb-codemod-kit.RuleSet::new("path", "1.0")
+  set.add(@mb-codemod-kit.Rule::literal("legacy_utils", "legacy_utils", "utils"))
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "/* legacy_utils */\nlet s = \"legacy_utils\"\nuse legacy_utils")
+  let result = @mb-codemod-kit.run_codemod(file, set)
+  assert_eq(result.rewritten.contains("/* legacy_utils */"), true)
+  assert_eq(result.rewritten.contains("\"legacy_utils\""), true)
+  assert_eq(result.rewritten.contains("use utils"), true)
+  assert_eq(result.edits.length(), 1)
+}
+
+test "缺陷修复：逐处审阅可跳过指定命中" {
+  let set = @mb-codemod-kit.RuleSet::new("rename", "1.0")
+  set.add(@mb-codemod-kit.Rule::word("old_api", "old_api", "new_api"))
+  let file = @mb-codemod-kit.SourceFile::new("main.mbt", "old_api(1); old_api(2); old_api(3)")
+  let approve = fn(rule_name : String, index : Int) -> Bool {
+    let _ = rule_name
+    index != 1
+  }
+  let result = @mb-codemod-kit.run_codemod_with_approval(file, set, Some(approve))
+  assert_eq(result.rewritten, "new_api(1); old_api(2); new_api(3)")
+  assert_eq(result.edits.length(), 2)
+  assert_eq(result.diffs[0].column, 1)
+  assert_eq(result.diffs[1].column, 25)
+}

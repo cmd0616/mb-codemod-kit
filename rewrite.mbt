@@ -1,24 +1,46 @@
 // 改写执行：把匹配结果转成新的源码字符串。
 
-/// 替换所有字面量出现。
+/// 替换所有字面量出现（仅代码区，跳过注释与字符串）。
 pub fn replace_literal(text : String, pattern : String, replacement : String) -> String {
-  if pattern.length() == 0 {
+  let hits = find_literal_hits(text, pattern)
+  if hits.length() == 0 {
     return text
   }
   let mut result = ""
-  let mut pos = 0
-  let mut done = false
-  while !done {
-    let found = find_from(text, pattern, pos)
-    if found < 0 {
-      result = result + slice_string(text, pos, text.length())
-      done = true
-    } else {
-      result = result + slice_string(text, pos, found) + replacement
-      pos = found + pattern.length()
-    }
+  let mut cursor = 0
+  for hit in hits {
+    result = result + slice_string(text, cursor, hit.start) + replacement
+    cursor = hit.end
   }
-  result
+  result + slice_string(text, cursor, text.length())
+}
+
+/// 按被批准的位置替换字面量，用于逐处审阅。
+pub fn replace_literal_at(text : String, replacement : String, allowed : Array[MatchHit]) -> String {
+  if allowed.length() == 0 {
+    return text
+  }
+  let mut result = ""
+  let mut cursor = 0
+  for hit in allowed {
+    result = result + slice_string(text, cursor, hit.start) + replacement
+    cursor = hit.end
+  }
+  result + slice_string(text, cursor, text.length())
+}
+
+/// 按被批准的位置替换整词，用于逐处审阅。
+pub fn replace_word_at(text : String, replacement : String, allowed : Array[MatchHit]) -> String {
+  if allowed.length() == 0 {
+    return text
+  }
+  let mut result = ""
+  let mut cursor = 0
+  for hit in allowed {
+    result = result + slice_string(text, cursor, hit.start) + replacement
+    cursor = hit.end
+  }
+  result + slice_string(text, cursor, text.length())
 }
 
 /// 替换整词出现。

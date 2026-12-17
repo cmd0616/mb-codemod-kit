@@ -134,6 +134,83 @@ pub fn is_ident_char(c : Char) -> Bool {
   (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 }
 
+/// 标记源码中每个字符是否处于"可改写代码区"。
+/// 行注释（//）、块注释（/* */）、双引号字符串与单引号字符内的字符标记为 false，
+/// 其余（含空白与标点）标记为 true。长度与 text 的字符数一致。
+pub fn code_mask(text : String) -> Array[Bool] {
+  let chars = text.to_array()
+  let n = chars.length()
+  let mask : Array[Bool] = []
+  let mut i = 0
+  while i < n {
+    mask.push(true)
+    i += 1
+  }
+  let mut i = 0
+  while i < n {
+    if chars[i] == '/' && i + 1 < n && chars[i + 1] == '/' {
+      mask[i] = false
+      i += 2
+      while i < n {
+        mask[i] = false
+        if chars[i] == '\n' {
+          i += 1
+          break
+        }
+        i += 1
+      }
+    } else if chars[i] == '/' && i + 1 < n && chars[i + 1] == '*' {
+      mask[i] = false
+      mask[i + 1] = false
+      i += 2
+      while i < n {
+        mask[i] = false
+        if chars[i] == '*' && i + 1 < n && chars[i + 1] == '/' {
+          mask[i + 1] = false
+          i += 2
+          break
+        }
+        i += 1
+      }
+    } else if chars[i] == '"' || chars[i] == '\'' {
+      let quote = chars[i]
+      mask[i] = false
+      i += 1
+      let mut escaped = false
+      while i < n {
+        mask[i] = false
+        if escaped {
+          escaped = false
+        } else if chars[i] == '\\' {
+          escaped = true
+        } else if chars[i] == quote {
+          i += 1
+          break
+        }
+        i += 1
+      }
+    } else {
+      i += 1
+    }
+  }
+  mask
+}
+
+/// 判断区间 [start, end) 是否全部位于可改写代码区。
+pub fn is_code_range(mask : Array[Bool], start : Int, end : Int) -> Bool {
+  if start < 0 || end > mask.length() || start >= end {
+    return false
+  }
+  let mut i = start
+  while i < end {
+    if !mask[i] {
+      return false
+    }
+    i += 1
+  }
+  true
+}
+
 /// 统计字符串中某个子串出现次数。
 pub fn count_occurrences(text : String, pattern : String) -> Int {
   if pattern.length() == 0 {

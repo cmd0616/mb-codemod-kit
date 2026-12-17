@@ -30,8 +30,41 @@ pub fn EngineResult::has_issues(self : EngineResult) -> Bool {
   self.issues.length() > 0
 }
 
+/// 对单条规则按命中记录编辑与差异；每条命中一条记录，位置为该命中改写前的真实位置。
+fn record_rule_hits(
+  result : EngineResult,
+  file : SourceFile,
+  rule : Rule,
+  hits : Array[MatchHit],
+) -> Unit {
+  for hit in hits {
+    let edit = SourceEdit::new(file.path, rule.name, hit.line, hit.column, rule.pattern, rule.replacement)
+    result.edits.push(edit)
+    result.diffs.push(diff_from_edit(edit))
+  }
+}
+
+/// 逐处审阅时，判断某条规则的某个命中是否被批准。
+/// 未提供审批函数时默认全部批准。
+fn hit_approved(approve : ((String, Int) -> Bool)?, rule_name : String, index : Int) -> Bool {
+  match approve {
+    Some(f) => f(rule_name, index)
+    None => true
+  }
+}
+
 /// 对单个文件执行规则包。
 pub fn run_codemod(file : SourceFile, ruleset : RuleSet) -> EngineResult {
+  run_codemod_with_approval(file, ruleset, None)
+}
+
+/// 对单个文件执行规则包，并允许按 (规则名, 命中序号) 逐处批准或跳过。
+/// approve 为 None 时等价于 run_codemod（全部批准）。
+pub fn run_codemod_with_approval(
+  file : SourceFile,
+  ruleset : RuleSet,
+  approve : ((String, Int) -> Bool)?,
+) -> EngineResult {
   let result = EngineResult::new(ruleset.name, file.content)
   let issues = validate_ruleset(ruleset)
   for issue in issues {
@@ -40,22 +73,25 @@ pub fn run_codemod(file : SourceFile, ruleset : RuleSet) -> EngineResult {
   let rules = safe_rules(ruleset.enabled_rules())
   let mut current = file.content
   for rule in rules {
-    let before = current
     let hits = find_rule_hits(current, rule)
-    let after = rewrite_once(current, rule)
-    if before != after {
-      let replacement_count = hits.length()
-      if replacement_count > 0 {
-        let hit = hits[0]
-        let edit = SourceEdit::new(file.path, rule.name, hit.line, hit.column, rule.pattern, rule.replacement)
-        result.edits.push(edit)
-        result.diffs.push(diff_from_edit(edit))
-      } else {
-        let edit = SourceEdit::new(file.path, rule.name, 1, 1, rule.pattern, rule.replacement)
-        result.edits.push(edit)
-        result.diffs.push(diff_from_edit(edit))
+    let approved : Array[MatchHit] = []
+    let mut index = 0
+    for hit in hits {
+      if hit_approved(approve, rule.name, index) {
+        approved.push(hit)
       }
-      current = after
+      index += 1
+    }
+    if approved.length() > 0 {
+      let after = if rule.kind == Literal {
+        replace_literal_at(current, rule.replacement, approved)
+      } else {
+        replace_word_at(current, rule.replacement, approved)
+      }
+      if current != after {
+        record_rule_hits(result, file, rule, approved)
+        current = after
+      }
     }
   }
   result.rewritten = current

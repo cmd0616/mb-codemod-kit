@@ -69,10 +69,27 @@ glob 支持 `*`、`**` 与 `?`。`**/` 可以匹配零层或多级目录，因�
 
 - `RuleKind::literal()`：字面量匹配，适合包含点和符号的模块路径。
 - `RuleKind::word()`：整词匹配，只替换完整标识符，避免误伤前缀或后缀。
+- 两种匹配都只作用于**代码区**：行注释、块注释、双引号字符串和单引号字符
+  内的内容会被自动跳过，不会因文本相同而被改写。
+- 每条命中都会单独记录到 `result.edits` / `result.diffs`，包含改写前的真实
+  行列位置，不会出现预览漏报。
+
+## 逐处审阅
+
+`run_codemod_with_approval(file, ruleset, approve)` 接受一个
+`(规则名, 命中序号) -> Bool` 的批准函数：返回 `true` 才改写该处，返回
+`false` 则跳过。未批准的命中不会进入改写结果，也不会出现在 diff 报告中。
+`run_codemod` 等价于全部批准。
+
+```moonbit
+let approve = fn(rule_name : String, index : Int) -> Bool { index != 1 }
+let result = @mb-codemod-kit.run_codemod_with_approval(file, ruleset, Some(approve))
+```
 
 ## 安全建议
 
 - 先运行 `preview` 或 `execute_config_preview` 审阅报告。
+- 使用逐处审阅跳过不该改的命中，避免整体替换带来的误改。
 - 检查 `validate_ruleset` 输出，避免空模式造成全文件替换。
 - 检查 `detect_conflicts` 输出，避免规则互相覆盖或循环改写。
 - 对批量迁移使用 `count_unstable_files` 验证幂等性。
