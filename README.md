@@ -125,7 +125,7 @@ mb-codemod-kit/
     └── rename_api/
 ```
 
-当前阶段：文档与架构设计已完成，代码实现待进入 MVP 阶段。
+当前阶段：MVP 已实现，`moon check` 与 `moon test` 均通过，共 62 个测试。
 
 ## 验收标准
 
