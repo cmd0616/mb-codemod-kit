@@ -1,0 +1,9 @@
+pkgtype(kind: "executable")
+
+import {
+  "cmd0616/mb-codemod-kit" @kit,
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/stdio",
+}
+
+options("allow-experimental-packages": true)

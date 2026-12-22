@@ -95,8 +95,35 @@ let result = @mb-codemod-kit.run_codemod_with_approval(file, ruleset, Some(appro
 - 对批量迁移使用 `count_unstable_files` 验证幂等性。
 - 在版本控制干净的分支上执行 `apply`，便于回滚。
 
+## 真实文件迁移
+
+`fs_runtime.mbt` 提供对磁盘文件的读写能力，让规则引擎直接作用于真实文件：
+
+```moonbit
+// 预览单个文件（只读，不写盘）
+let result = @mb-codemod-kit.preview_path("src/main.mbt", ruleset)
+
+// 应用规则并写回磁盘（仅内容变化时写盘，幂等）
+let result = @mb-codemod-kit.apply_path("src/main.mbt", ruleset)
+
+// 批量预览 / 应用目录下的 .mbt 文件
+let report = @mb-codemod-kit.preview_dir("src", ruleset)
+let changed = @mb-codemod-kit.apply_dir("src", ruleset)
+```
+
+也可直接使用可执行 CLI：
+
+```text
+moon run cmd/codemod -- list-rules
+moon run cmd/codemod -- preview --ruleset api-rename --path src/main.mbt
+moon run cmd/codemod -- apply --ruleset api-rename --path src/main.mbt
+```
+
+`preview` 输出逐处定位的 diff，`apply` 读取文件、执行规则并把结果写回原文件。
+真实文件 IO 依赖 `moonbitlang/core/async/fs` 实验性包，已在 `moon.pkg` 声明
+`allow-experimental-packages`。核心算法库仍保持纯字符串处理，可在不同宿主环境复用。
+
 ## 当前边界
 
-MVP 不包含真实文件系统读写、网络调用和并行执行。文件内容的加载与写回
-由上层应用负责，核心库只处理字符串与结构化结果。这样可以让核心逻辑保持
-可测试、可移植，并便于后续接入不同宿主环境。
+不支持完整 AST 重写、类型感知重构、网络调用与并行执行。真实文件迁移针对
+`.mbt` 文本文件；更复杂的二进制或生成文件需由上层应用处理。

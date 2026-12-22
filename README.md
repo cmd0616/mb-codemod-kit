@@ -72,7 +72,17 @@ src/main.mbt:12
 
 ### 4. Apply 模式
 
-用户确认后批量写回文件。
+读取真实文件、执行规则并把结果写回磁盘。只有内容确实变化时才写盘，
+重复执行幂等（第二次不再改动文件）。
+
+提供真实文件迁移层 `fs_runtime.mbt`：
+
+- `preview_path(path, ruleset)`：读取单个文件，返回 diff，不写盘；
+- `apply_path(path, ruleset)`：读取单个文件、执行规则、写回结果；
+- `preview_dir(dir, ruleset)`：预览目录下所有 `.mbt` 文件；
+- `apply_dir(dir, ruleset)`：批量改写目录下所有 `.mbt` 文件，返回修改文件数。
+
+并提供可执行 CLI 入口 `cmd/codemod`，让上述能力可直接从命令行使用。
 
 ### 5. 内置示例规则
 
@@ -106,6 +116,24 @@ src/main.mbt:12
 
 说明：本项目不是复制这些工具，而是为 MoonBit 生态补齐同类工程能力。
 
+### 与 MoonBit 生态已有工具的区别
+
+社区已有 `liwensg_core` / `liwensg_cli` 等提供基础字符串与规则处理能力的包。
+本项目的差异不在"能否替换字符串"，而在**完整的文件迁移工作流**：
+
+| 维度 | 基础规则库 | 本项目 |
+|---|---|---|
+| 处理对象 | 内存字符串 | 磁盘真实文件（`@fs` 读写） |
+| 预览 | 返回替换结果 | 读取真实文件、逐处定位行列的 diff |
+| 应用 | 调用方自行写回 | `apply_path` / `apply_dir` 直接写回磁盘 |
+| 审阅 | 无 | 逐处审批 `run_codemod_with_approval`、迁移计划 `plan.mbt` |
+| 安全性 | 无 | 代码区掩码（跳过注释/字符串）、Unicode 偏移、多规则坐标映射、幂等 |
+| 入口 | 库函数 | 可执行 CLI `moon run cmd/codemod` |
+
+因此本项目定位是"迁移工具"而非"字符串替换库"：从读取文件、逐处审阅、预览 diff，
+到写回磁盘、幂等校验，形成闭环。基础规则库可以作为底层能力被本项目复用，
+但本项目提供的是直接可运行、面向真实文件的迁移工作流。
+
 ## 目录规划
 
 ```text
@@ -113,19 +141,30 @@ mb-codemod-kit/
 ├── README.md
 ├── docs/
 │   └── architecture.md
-├── src/
-│   ├── rule.mbt           # 规则模型
-│   ├── matcher.mbt        # 规则匹配
-│   ├── rewrite.mbt        # 改写执行
-│   ├── diff.mbt           # 差异报告
-│   └── cli.mbt            # 命令行入口（后续）
-├── tests/
-│   └── codemod_test.mbt
-└── examples/
-    └── rename_api/
+├── rule.mbt               # 规则模型
+├── match.mbt              # 规则匹配
+├── rewrite.mbt            # 改写执行
+├── diff.mbt               # 差异报告
+├── engine.mbt             # 执行引擎与逐处审批
+├── plan.mbt               # 迁移计划
+├── fs_runtime.mbt         # 真实文件迁移层（@fs 读写）
+├── cli.mbt                # 命令解析与编排
+├── cmd/codemod/           # 可执行 CLI 入口
+│   ├── main.mbt
+│   └── moon.pkg
+└── examples/legacy-api/
 ```
 
-当前阶段：MVP 已实现，`moon check` 与 `moon test` 均通过，共 62 个测试。
+运行 CLI：
+
+```text
+moon run cmd/codemod -- list-rules
+moon run cmd/codemod -- preview --ruleset api-rename --path src/main.mbt
+moon run cmd/codemod -- apply --ruleset api-rename --path src/main.mbt
+```
+
+当前阶段：真实文件迁移层与可执行 CLI 已实现，`moon check` 与 `moon test` 均通过，
+共 66 个测试。其中 `fs_runtime_test.mbt` 包含真实磁盘读写、幂等与目录批处理测试。
 
 ## 验收标准
 

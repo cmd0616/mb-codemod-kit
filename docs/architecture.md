@@ -71,7 +71,10 @@ src/main.mbt:12
 
 ### 4.4 Apply
 
-确认后批量写回文件。
+确认后批量写回文件。真实文件迁移层 `fs_runtime.mbt` 基于 `@fs` 实现：
+`apply_path` 读取单个文件、执行规则并在内容变化时写回，`apply_dir` 批量处理目录内
+`.mbt` 文件。重复执行幂等，只有内容真正变化时才写盘。可执行入口在 `cmd/codemod/`，
+让 preview/apply 能直接从命令行作用于真实文件。
 
 ### 4.5 Rule Pack
 
@@ -117,11 +120,14 @@ Source Reader ──→ Matcher ──→ Rewrite Planner
 | 模块 | 职责 |
 |---|---|
 | `rule.mbt` | 规则结构与规则包定义 |
-| `matcher.mbt` | 字符串/token 匹配 |
-| `rewrite.mbt` | 生成改写计划 |
+| `match.mbt` | 字符串/token 匹配 |
+| `rewrite.mbt` | 改写执行与替换 |
 | `diff.mbt` | 生成人类可读 diff |
-| `writer.mbt` | 写回文件 |
-| `cli.mbt` | 命令行入口 |
+| `engine.mbt` | 执行引擎与逐处审批 |
+| `plan.mbt` | 迁移计划 |
+| `fs_runtime.mbt` | 真实文件读写（preview/apply 落盘） |
+| `cli.mbt` | 命令解析与编排 |
+| `cmd/codemod/main.mbt` | 可执行 CLI 入口 |
 
 ## 8. 关键设计决策
 
